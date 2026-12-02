@@ -41,7 +41,7 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 .hidden { display: none !important; }
 
 /* Top bar */
-.top { background: var(--accent); color: var(--accent-ink); position: sticky; top: 0; z-index: 20; }
+.top { background: var(--accent); color: var(--accent-ink); position: sticky; top: 0; z-index: 20; padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .top .bar { max-width: 920px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 10px; min-height: 52px; }
 .top h1 { font-size: 18px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top .link { color: var(--accent-ink); opacity: .9; font-size: 14px; padding: 6px 8px; border-radius: 8px; }
