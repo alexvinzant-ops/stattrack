@@ -47,7 +47,7 @@ test('parents get a PIN, can sign in, and are not allowed coach actions', () => 
   assert.match(pat.pin, /^[1-9]\d{3}$/);
   assert.deepEqual(t.call(pat.pin, 'me'), {
     role: 'scorer', id: pat.id, name: 'Pat Parent', teamName: 'My Team',
-    perms: { trackAny: false, fixStats: true, viewStats: false, manage: false, viewOwn: false, trackGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'opp'], viewGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf'] },
+    perms: { trackAny: false, fixStats: true, viewStats: false, manage: false, viewOwn: false, viewLive: false, trackGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'opp'], viewGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf'] },
     players: [],
   });
   assert.throws(() => t.call(pat.pin, 'all'), /Only the coach/);
@@ -234,11 +234,11 @@ test('older spreadsheets get the new columns added', () => {
   const again = createGas();
   for (const k of Object.keys(gas.sheets)) again.sheets[k] = gas.sheets[k];
   again.context.setup();
-  assert.deepEqual(gas.sheets.Parents.data[0].slice(4), ['Track Any', 'Fix Stats', 'View Stats', 'Manage', 'Players', 'See Own Players', 'Email', 'Phone', 'Invited', 'Track Stats', 'See Stats']);
+  assert.deepEqual(gas.sheets.Parents.data[0].slice(4), ['Track Any', 'Fix Stats', 'View Stats', 'Manage', 'Players', 'See Own Players', 'Email', 'Phone', 'Invited', 'Track Stats', 'See Stats', 'Watch Live']);
   assert.equal(gas.sheets.Events.data[0][7], 'Book');
   assert.equal(gas.sheets.Games.data[0][7], 'Opp Roster');
   const me = again.api({ pin: '5555', action: 'me' });
-  assert.deepEqual(me.perms, { trackAny: false, fixStats: true, viewStats: false, manage: false, viewOwn: false, trackGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'opp'], viewGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf'] });
+  assert.deepEqual(me.perms, { trackAny: false, fixStats: true, viewStats: false, manage: false, viewOwn: false, viewLive: false, trackGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf', 'opp'], viewGroups: ['scoring', 'reb', 'ast', 'stl', 'blk', 'to', 'pf'] });
 });
 
 test('coach can add many games at once', () => {
@@ -999,4 +999,50 @@ test('install link uses the short form of a school account link', () => {
   const pin = gas.sheets.Settings.data.find(r => r[0] === 'Coach PIN')[1];
   const all = gas.api({ pin, action: 'all' });
   assert.equal(all.installUrl, 'https://alexvinzant-ops.github.io/stattrack/?api=' + encodeURIComponent('https://script.google.com/macros/s/XYZ_1-a/exec'));
+});
+
+test('"Watch live" viewers see live games read-only, with a play-by-play feed', () => {
+  const t = setup();
+  const { pat, sam, g1, g2, ava, ben } = seed(t);
+  const today = new Date().toISOString().slice(0, 10);
+  t.coach('saveParent', { id: sam.id, name: sam.name, perms: { viewLive: true } });
+
+  // Not started yet: today's games are listed, but a game that isn't live can't be opened.
+  const todayGame = t.coach('saveGame', { date: today, opponent: 'Today Prep', location: 'home', scorerId: pat.id }).games.find(g => g.opponent === 'Today Prep');
+  assert.deepEqual(t.call(sam.pin, 'scorerHome').watchGames.map(g => g.id), [todayGame.id]);
+  assert.throws(() => t.call(sam.pin, 'game', { gameId: g1.id }), /assigned/);
+
+  // A made 2 (two rows), a miss, an undone 3, an opponent basket and a foul.
+  t.call(pat.pin, 'record', { gameId: g1.id, events: [ev(ava.id, 'FG2M', 1, 1), ev(ava.id, 'FG2A', 1, 1), ev(ben.id, 'FG3A', 1, 1),
+    ev(ben.id, 'FG3M', 1, 1), ev(ben.id, 'FG3A', 1, 1), ev(ben.id, 'FG3M', -1, 1), ev(ben.id, 'FG3A', -1, 1),
+    ev('', 'OPP', 2, 1), ev(ava.id, 'PF', 1, 2), ev(ava.id, 'GP', 1, 1)] });
+  assert.deepEqual(t.call(sam.pin, 'scorerHome').watchGames.map(g => g.id).sort(), [g1.id, todayGame.id].sort(), 'live game listed');
+
+  const r = t.call(sam.pin, 'game', { gameId: g1.id });
+  assert.equal(r.canTrack, false);
+  assert.equal(r.canFix, false);
+  assert.deepEqual(r.feed.map(p => [p.pid, p.stats.join('+'), p.d, p.period, p.us, p.them]), [
+    [ava.id, 'FG2M+FG2A', 1, 1, 2, 0],
+    [ben.id, 'FG3A', 1, 1, 2, 0],
+    [ben.id, 'FG3M+FG3A', 1, 1, 5, 0],
+    [ben.id, 'FG3M+FG3A', -1, 1, 2, 0],
+    ['', 'OPP', 2, 1, 2, 2],
+    [ava.id, 'PF', 1, 2, 2, 2],
+  ]);
+  assert.throws(() => t.call(sam.pin, 'record', { gameId: g1.id, events: [ev(ava.id, 'AST')] }), /assigned/);
+  assert.throws(() => t.call(sam.pin, 'all'), /Only the coach/, 'no season stats');
+
+  // Only the stats the coach lets them see: no scoring means no score and no shots in the feed.
+  t.coach('saveParent', { id: sam.id, name: sam.name, perms: { viewLive: true }, viewGroups: ['pf'] });
+  const limited = t.call(sam.pin, 'game', { gameId: g1.id });
+  assert.deepEqual(limited.feed.map(p => p.stats.join('+')), ['PF']);
+  assert.equal(limited.feed[0].us, undefined);
+
+  // Final games stay open only if they're today's; older finals are closed to them.
+  t.coach('setStatus', { gameId: g1.id, status: 'final' });
+  assert.throws(() => t.call(sam.pin, 'game', { gameId: g1.id }), /final/);
+  t.call(pat.pin, 'record', { gameId: todayGame.id, events: [ev(ava.id, 'AST', 1, 1)] });
+  t.coach('setStatus', { gameId: todayGame.id, status: 'final' });
+  t.coach('saveParent', { id: sam.id, name: sam.name, perms: { viewLive: true } });
+  assert.equal(t.call(sam.pin, 'game', { gameId: todayGame.id }).feed.length, 1);
 });

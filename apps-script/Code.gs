@@ -27,7 +27,7 @@ const RULES = { foulOut: ['Foul Out', 5, 4, 6], bonusFouls: ['Bonus Fouls', 5, 3
 const TABLES = {
   Settings: ['Setting', 'Value'],
   Players: ['ID', 'Number', 'Name', 'Active'],
-  Parents: ['ID', 'Name', 'PIN', 'Active', 'Track Any', 'Fix Stats', 'View Stats', 'Manage', 'Players', 'See Own Players', 'Email', 'Phone', 'Invited', 'Track Stats', 'See Stats'],
+  Parents: ['ID', 'Name', 'PIN', 'Active', 'Track Any', 'Fix Stats', 'View Stats', 'Manage', 'Players', 'See Own Players', 'Email', 'Phone', 'Invited', 'Track Stats', 'See Stats', 'Watch Live'],
   // Scorer ID: one or more parent IDs, comma-separated (several parents can split a game's stats).
   // Reminded: parent IDs already sent the game-day email for that game (comma-separated).
   Games: ['ID', 'Date', 'Opponent', 'Location', 'Scorer ID', 'Status', 'Notes', 'Opp Roster', 'Final Score', 'Reminded'],
@@ -56,9 +56,10 @@ const OPP_ID = /^opp:(\d{1,3}|team)$/;
 //   viewStats : read-only season stats, player game logs and every box score
 //   manage    : add/edit players and games, assign stat keepers, mark games final (assistant coach)
 //   viewOwn   : see official stats (season + game log) for the players assigned to them
+//   viewLive  : watch live games (box score + play-by-play), read only; today's final games too
 const PERMS = {
   trackAny: ['Track Any', false], fixStats: ['Fix Stats', true], viewStats: ['View Stats', false],
-  manage: ['Manage', false], viewOwn: ['See Own Players', false],
+  manage: ['Manage', false], viewOwn: ['See Own Players', false], viewLive: ['Watch Live', false],
 };
 // Stat groups the coach can allow per person, for entering stats ("Track Stats") and for seeing
 // them after games ("See Stats"). Blank = all groups, "-" = none. Games played is always allowed.
@@ -69,7 +70,7 @@ const STAT_GROUPS = {
 const TRACK_GROUPS = Object.keys(STAT_GROUPS).concat(['opp']); // opp = the opponent's stats and score
 const VIEW_GROUPS = Object.keys(STAT_GROUPS);
 const ALL_PERMS = {
-  trackAny: true, fixStats: true, viewStats: true, manage: true, viewOwn: true,
+  trackAny: true, fixStats: true, viewStats: true, manage: true, viewOwn: true, viewLive: true,
   trackGroups: TRACK_GROUPS.slice(), viewGroups: VIEW_GROUPS.slice(),
 };
 const MAX_FAILED_LOGINS = 30; // across everyone, per 15 minutes
@@ -231,6 +232,11 @@ function scorerHome_(who) {
     playerGames: mine.length ? all.filter(g => g.status !== 'final') : [],
     myPlayers: mine,
   };
+  // Bench view: games they can watch live (read only). Today's games, so a just-finished one stays visible.
+  if (who.perms.viewLive) {
+    const today = today_();
+    out.watchGames = all.filter(g => g.status === 'live' || g.date === today);
+  }
   if (mine.length && who.perms.viewOwn) {
     // Official numbers for their players only.
     const ids = {};
@@ -262,7 +268,7 @@ function getGame_(who, data) {
   const g = findGame_(data.gameId);
   if (data.mode === 'personal') return getPersonalGame_(who, g);
   const track = canTrack_(who, g);
-  if (!track && !(who.perms.viewStats || who.perms.manage)) checkGameAccess_(who, g); // throws the reason
+  if (!track && !(who.perms.viewStats || who.perms.manage) && !canWatch_(who, g)) checkGameAccess_(who, g); // throws the reason
   let box = boxes_(g.id)[g.id] || {};
   const players = listPlayers_().filter(p => p.active || box[p.id]);
   const byPeriod = periods_(g.id);
@@ -281,6 +287,7 @@ function getGame_(who, data) {
     periods: byPeriod.periods,
     periodBoxes: byPeriod.boxes,
     currentPeriod: byPeriod.current,
+    feed: playFeed_(g.id, track || seesAll_(who) ? null : who.perms.viewGroups),
   };
   if (who.role === 'coach') out.parentBooks = parentBooks_(g.id);
   return out;
@@ -468,6 +475,15 @@ function canTrack_(who, g) {
   if (who.role === 'coach' || who.perms.manage) return true;
   if (g.status === 'final') return false;
   return g.scorerIds.indexOf(who.id) >= 0 || !!who.perms.trackAny;
+}
+
+/** "Watch live" viewers: any live game, plus today's games once they're final. */
+function canWatch_(who, g) {
+  return !!who.perms.viewLive && (g.status === 'live' || (g.status === 'final' && g.date === today_()));
+}
+
+function today_() {
+  return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 }
 
 function checkGameAccess_(who, g) {
@@ -1006,6 +1022,46 @@ function periods_(gameId) {
     if (p > current) current = p;
   });
   return { periods: periods, boxes: boxes, current: current };
+}
+
+/**
+ * Play-by-play for one game (official stats), oldest first, at most FEED_MAX plays.
+ * A made shot is saved as two rows (made + attempt); they come back as one play.
+ * Each play: { id, pid, stats: [..], d (delta, negative = undone/removed), time, period, us, them }.
+ * us/them (the score after the play) are left out when the viewer may not see scoring.
+ * groups: the stat groups this viewer may see, or null for everything.
+ */
+const FEED_MAX = 150;
+const SHOT_PAIRS_ = { FG2M: 'FG2A', FG3M: 'FG3A', FTM: 'FTA' };
+function playFeed_(gameId, groups) {
+  const sees = stat => !groups || MARKERS.indexOf(stat) >= 0 ||
+    (stat === 'OPP' ? groups.indexOf('scoring') >= 0 : groups.indexOf(statGroup_(stat)) >= 0);
+  const score = !groups || groups.indexOf('scoring') >= 0;
+  const out = [];
+  let us = 0, them = 0, last = null;
+  readRaw_('Events').forEach(r => {
+    if (str_(r[1]) !== gameId || str_(r[7])) return;
+    const stat = str_(r[3]), delta = Number(r[4]) || 0, pid = str_(r[2]);
+    if (STATS.indexOf(stat) < 0 || !delta) return;
+    const opp = stat === 'OPP' || OPP_ID.test(pid);
+    if (stat === 'OPP') them += delta;
+    else if (POINTS_[stat]) { if (opp) them += POINTS_[stat] * delta; else us += POINTS_[stat] * delta; }
+    if (stat === 'GP' || !sees(stat)) return;
+    const ms = new Date(r[5]).getTime() || 0;
+    const by = str_(r[6]);
+    let play;
+    if (last && last.stats.length === 1 && SHOT_PAIRS_[last.stats[0]] === stat && last.pid === pid && last.d === delta && last.by === by && Math.abs(ms - last.ms) < 5000) {
+      play = last;
+      play.stats.push(stat);
+    } else {
+      const period = Number(r[8]);
+      play = { id: str_(r[0]), pid: pid, stats: [stat], d: delta, time: new Date(ms).toISOString(), period: Number.isInteger(period) && period > 0 ? period : 0, ms: ms, by: by };
+      out.push(play);
+    }
+    if (score) { play.us = us; play.them = them; }
+    last = play;
+  });
+  return out.slice(-FEED_MAX).map(p => { const o = Object.assign({}, p); delete o.ms; delete o.by; return o; });
 }
 
 /** Parents' own records for one game: { parentId: { playerId: { STAT: total } } } */
