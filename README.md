@@ -133,6 +133,7 @@ While a game is going, anyone tracking it sees that game's live numbers.
 - **Only their own player(s):** official stats for the players ticked in step 1.
 - **The whole team:** season stats, player game logs, and every box score (read only).
 - **Which stats they can see:** e.g. rebounds and assists only. Everything else is hidden, and the server never sends it to them.
+- **Watch games live:** a read-only bench view. They get a **Watch live** list of today's games; while a game is going they can open its **Box score** or **Play-by-play** and both update by themselves every few seconds. They can't enter or fix stats, and they don't see the season or older games (pick **Nothing** above to keep it that way). Their "Which stats they can see" choices apply here too.
 
 **Advanced → Assistant coach:** edit roster and schedule, track or fix any game, and see all stats. Never sees PINs, contact info, or the Access screen.
 
@@ -186,6 +187,7 @@ Want a shorter link? Make a free one at [tinyurl.com](https://tinyurl.com) with 
 ### Reviewing (Coach, and anyone you let see the whole team)
 - **Season tab:** record, scoring, leaders, and the full player table. Switch between **Per game** and **Totals**, tap a column to sort, and tap a player for their game log. **Us vs. opponents** compares shooting, rebounds, turnovers, etc. per game, using only games where opponent stats were kept.
 - **Player trends:** tap a player (Season tab) to see a bar chart of their points, rebounds, assists, steals, turnovers, fouls, FG% or FT% game by game, with the season average. Parents allowed to see their own player get the same chart.
+- **Play-by-play:** every game has a **Play-by-play** tab: each logged stat as a feed, newest first, with the quarter, time, and the score after every basket. Undone plays show crossed out.
 - **Live bench view:** open a live game's box score and it updates by itself every few seconds while a parent keeps stats. Alerts show players at 3+ fouls and when either team is in the bonus (5th team foul in a quarter).
 - **Printable box score:** open any game's **Box score** and tap **🖨 Printable box score**, then **Print / Save as PDF**. It's a clean one-page sheet with scoring by quarter and both teams' box scores (coach only).
 - **Results tab:** finished games, newest first, grouped by month, each with a W/L/T chip and the score. Tap one to open its box score. Filter by **All / Wins / Losses**; the record is shown at the top (only if you allow scoring to be seen).
