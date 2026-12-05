@@ -220,6 +220,23 @@ table.compare tr.book-row td { border-bottom-width: 2px; }
 .past-games summary { cursor: pointer; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 700; }
 .saved-score { font-size: 12px; color: var(--warn); font-weight: 600; }
 .box-filter { margin: 4px 0 10px; display: flex; flex-wrap: wrap; }
+.ts-score { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ts-score .side { flex: 1; min-width: 0; }
+.ts-score .side.r { text-align: right; }
+.ts-score .name { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-score .pts { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ts-score .pts.lose { color: var(--muted); }
+.ts-score .mid { text-align: center; font-weight: 700; font-size: 14px; }
+.ts-row { margin-top: 12px; }
+.ts-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ts-val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 44px; }
+.ts-val.r { text-align: right; }
+.ts-val.best { font-weight: 800; }
+.ts-label { color: var(--muted); font-size: 14px; text-align: center; }
+.ts-bars { display: flex; gap: 6px; margin-top: 4px; }
+.ts-bars span { height: 6px; border-radius: 3px; min-width: 6px; }
+.ts-bars .us { background: var(--accent); }
+.ts-bars .them { background: var(--bad); }
 .box-filter button { flex: 1; min-width: 44px; padding: 6px 8px; }
 .trend-wrap { overflow-x: auto; }
 svg.trend { width: 100%; min-width: 320px; height: auto; display: block; }
@@ -1226,14 +1243,66 @@ function viewGameBox(coach) {
   }
   const whole = !t.boxFilter || t.boxFilter === 'all';
   const shown = filteredBox();
-  return '<div class="card"><div class="row"><h2 class="grow" style="flex:1">' + esc(fmtDate(g.date)) + '</h2>' + statusChip(g.status) + '</div>' +
+  return (g.status === 'final' ? teamStatsCard() : '') + '<div class="card"><div class="row"><h2 class="grow" style="flex:1">' + esc(fmtDate(g.date)) + '</h2>' + statusChip(g.status) + '</div>' +
     liveNote() + lastPlayLine() + foulAlerts() + boxFilterBar() +
     (whole ? (t.canFix ? '<p class="muted small" style="margin:0 0 8px">Tap a player to fix their numbers.</p>' : '')
       : '<p class="muted small" style="margin:0 0 8px">Showing ' + (t.boxFilter === 'ot' ? 'overtime' : periodLabel(Number(t.boxFilter))) + ' only (' + shortTeam() + ' ' + teamPts(shown) + ', ' + esc(g.opponent) + ' ' + oppPts(shown) + '). Tap Game to fix numbers.</p>') +
     boxTable(t.players, shown, t.canFix && whole) +
     (unplayed.length ? '<div class="row wrap-row" style="margin-top:12px"><span class="muted small">Add a player:</span>' + unplayed.map(p => '<button class="btn sm" data-act="editLine" data-id="' + esc(p.id) + '">' + esc(playerLabel(p)) + '</button>').join('') + '</div>' : '') +
-    '</div>' + quarterCard() + oppCard + parentBooksCard() + (statusHtml ? '<div class="card">' + statusHtml + '</div>' : '') +
+    '</div>' + (g.status === 'final' ? '' : teamStatsCard()) + quarterCard() + oppCard + parentBooksCard() + (statusHtml ? '<div class="card">' + statusHtml + '</div>' : '') +
     (S.me.role === 'coach' ? '<button class="btn big" style="margin-top:12px" data-act="printBox">🖨 Printable box score</button>' : '');
+}
+
+// Head-to-head team stats (like a TV stat sheet): our totals next to the opponent's, with bars.
+function biggestLeads() {
+  let us = 0, them = 0, seen = false;
+  (S.t.feed || []).forEach(p => { if (p.us === undefined || p.them === undefined) return; seen = true; us = Math.max(us, p.us - p.them); them = Math.max(them, p.them - p.us); });
+  return seen ? [us, them] : null;
+}
+function teamStatsCard() {
+  const t = S.t, g = t.game, box = filteredBox(), whole = !t.boxFilter || t.boxFilter === 'all';
+  if (!Object.keys(box).some(k => k !== TEAM && !isOpp(k) && hasAny(box[k]))) return '';
+  const oppKnown = hasOppStats(box);
+  const a = line(sideTotals(box, false)), o = line(sideTotals(box, true));
+  const usP = teamPts(box), themP = oppPts(box);
+  const pc = (m, x) => x ? Math.round(100 * m / x) : '–';
+  const rows = [
+    ['Field Goal %', pc(a.fgm, a.fga), pc(o.fgm, o.fga), 'scoring'],
+    ['Three Point %', pc(a.FG3M, a.FG3A), pc(o.FG3M, o.FG3A), 'scoring'],
+    ['Free Throw %', pc(a.FTM, a.FTA), pc(o.FTM, o.FTA), 'scoring'],
+    ['Field Goals', a.fgm + '-' + a.fga, o.fgm + '-' + o.fga, 'scoring', a.fgm, o.fgm],
+    ['3-Pointers', a.FG3M + '-' + a.FG3A, o.FG3M + '-' + o.FG3A, 'scoring', a.FG3M, o.FG3M],
+    ['Free Throws', a.FTM + '-' + a.FTA, o.FTM + '-' + o.FTA, 'scoring', a.FTM, o.FTM],
+    ['Rebounds', a.REB, o.REB, 'reb'],
+    ['Defensive Rebounds', a.DREB, o.DREB, 'reb'],
+    ['Offensive Rebounds', a.OREB, o.OREB, 'reb'],
+    ['Assists', a.AST, o.AST, 'ast'],
+    ['Steals', a.STL, o.STL, 'stl'],
+    ['Blocks', a.BLK, o.BLK, 'blk'],
+    ['Turnovers', a.TO, o.TO, 'to', a.TO, o.TO, true],
+    ['Fouls', a.PF, o.PF, 'pf', a.PF, o.PF, true],
+  ].filter(r => canSeeGroup(r[3]) && !(r[3] === 'reb' && r[0] !== 'Rebounds' && !a.OREB && !a.DREB && !o.OREB && !o.DREB));
+  const leads = whole && canSeeGroup('scoring') ? biggestLeads() : null;
+  if (leads) rows.push(['Largest Lead', leads[0], leads[1], 'scoring']);
+  if (!rows.length) return '';
+  const rowHtml = r => {
+    const l = r[4] !== undefined ? r[4] : r[1], rt = r[5] !== undefined ? r[5] : r[2];
+    const ln = Number(l) || 0, rn = oppKnown || r[0] === 'Largest Lead' ? Number(rt) || 0 : 0;
+    const show = oppKnown || r[0] === 'Largest Lead';
+    const sum = ln + rn, lw = sum ? Math.max(4, Math.round(100 * ln / sum)) : 50;
+    const lowWins = r[6], usBest = show && (lowWins ? ln < rn : ln > rn), themBest = show && (lowWins ? rn < ln : rn > ln);
+    return '<div class="ts-row"><div class="ts-line"><span class="ts-val' + (usBest ? ' best' : '') + '">' + r[1] + '</span><span class="ts-label">' + r[0] + '</span>' +
+      '<span class="ts-val r' + (themBest ? ' best' : '') + '">' + (show ? r[2] : '–') + '</span></div>' +
+      (show ? '<div class="ts-bars"><span class="us" style="flex:' + lw + '"></span><span class="them" style="flex:' + Math.max(4, 100 - lw) + '"></span></div>' : '') + '</div>';
+  };
+  const status = g.status === 'final' ? 'Final' : g.status === 'live' ? 'Live' : 'Upcoming';
+  const scores = canSeeGroup('scoring');
+  return '<div class="card team-stats"><h2>Team stats' + (whole ? '' : ' · ' + (t.boxFilter === 'ot' ? 'OT' : periodLabel(Number(t.boxFilter)))) + '</h2>' +
+    '<div class="ts-score"><div class="side"><div class="name">' + esc(S.teamName) + '</div>' + (scores ? '<div class="pts' + (g.status === 'final' && usP < themP ? ' lose' : '') + '">' + usP + '</div>' : '') + '</div>' +
+    '<div class="mid">' + status + '<div class="muted small">' + esc(fmtDate(g.date)) + '</div></div>' +
+    '<div class="side r"><div class="name">' + esc(g.opponent) + '</div>' + (scores ? '<div class="pts' + (g.status === 'final' && themP < usP ? ' lose' : '') + '">' + themP + '</div>' : '') + '</div></div>' +
+    rows.map(rowHtml).join('') +
+    (oppKnown ? '' : '<p class="muted small" style="margin-top:12px">Track the opponent\'s shots, rebounds and other stats to compare both teams here.</p>') + '</div>';
 }
 
 // ---------------------------------------------------------------------------
