@@ -213,6 +213,10 @@ const dataFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hoops-')), 'da
     const byQ = await parent.$$eval('.card:has(h2:text-is("By quarter")) tbody tr', trs => trs.map(tr => Array.from(tr.cells).map(c => c.textContent)));
     assert.deepEqual(byQ[0].slice(1), ['9', '2', '0', '0', '0', '11'], 'Q1-Q4, OT, total');
     assert.deepEqual(byQ[1].slice(1), ['8', '0', '0', '0', '0', '8']);
+    const ts = await parent.$$eval('.team-stats .ts-line', ls => ls.map(l => Array.from(l.children).map(c => c.textContent)));
+    assert.ok(ts.some(r => r[1] === 'Turnovers' && r[2] === '1'), 'team stats card compares turnovers');
+    assert.ok(ts.some(r => r[1] === 'Largest Lead'), 'team stats card shows largest lead');
+    if (shots) await parent.locator('.team-stats').screenshot({ path: path.join(shots, '04d-team-stats.png') });
     // Overtime-only box score: just Dev's rebound.
     await parent.click('[data-act=boxFilter][data-f=ot]');
     const otRows = await parent.$$eval('.card:has(.box-filter) tbody tr:not(.total) td:first-child', tds => tds.map(t => t.textContent));
