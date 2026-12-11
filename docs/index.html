@@ -1289,6 +1289,20 @@ function teamStatsCard() {
     ['Turnovers', a.TO, o.TO, 'to', a.TO, o.TO, true],
     ['Fouls', a.PF, o.PF, 'pf', a.PF, o.PF, true],
   ].filter(r => canSeeGroup(r[3]) && !(r[3] === 'reb' && r[0] !== 'Rebounds' && !a.OREB && !a.DREB && !o.OREB && !o.DREB));
+  // Possessions (estimate): FGA + 0.44·FTA − OREB + TO. A possession scores if it ends in a make;
+  // free-throw trips count as scoring when at least one of two (at the team's FT%) would go in.
+  if (canSeeGroup('scoring') && canSeeGroup('to')) {
+    const poss = x => {
+      const n = Math.max(0, Math.round(x.fga + 0.44 * x.FTA - x.OREB + x.TO));
+      const ftMiss = x.FTA ? 1 - x.FTM / x.FTA : 1;
+      const sc = Math.min(n, Math.round(x.fgm + 0.44 * x.FTA * (1 - ftMiss * ftMiss)));
+      return { n, sc, empty: n - sc, pct: n ? Math.round(100 * sc / n) + '%' : '–' };
+    };
+    const pa = poss(a), po = poss(o);
+    rows.push(['Possessions (est.)', pa.n, po.n, 'scoring'],
+      ['Scoring Possessions', pa.sc + ' (' + pa.pct + ')', po.sc + ' (' + po.pct + ')', 'scoring', pa.sc, po.sc],
+      ['Empty Possessions', pa.empty, po.empty, 'scoring', pa.empty, po.empty, true]);
+  }
   const leads = whole && canSeeGroup('scoring') ? biggestLeads() : null;
   if (leads) rows.push(['Largest Lead', leads[0], leads[1], 'scoring']);
   if (!rows.length) return '';
