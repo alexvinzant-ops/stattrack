@@ -9,7 +9,7 @@ A simple GameChanger-style stat tracker for GCS Boys' Basketball.
 
 **Stats tracked:** points, 2PT and 3PT field goals (made/attempted), free throws (made/attempted), rebounds, assists, steals, blocks, turnovers, fouls, and games played. **Opponents** can be tracked the same way, either by jersey number or as one team, or you can just keep their score.
 
-**Analysis:** team record and points for/against, stat leaders, a sortable season table (per-game or totals, with FG%, 3P%, FT%), each player's game-by-game log, full box scores for both teams, a **Team stats** head-to-head sheet after every game (FG%, 3P%, FT%, rebounds, assists, steals, blocks, turnovers, fouls, largest lead), an **Us vs. opponents** season comparison, and one-tap export to **Season Stats** and **Game Log** tabs in your Google Sheet.
+**Analysis:** team record and points for/against, stat leaders, a sortable season table (per-game or totals, with FG%, 3P%, FT%), each player's game-by-game log, full box scores for both teams, a **Team stats** head-to-head sheet after every game (FG%, 3P%, FT%, rebounds, assists, steals, blocks, turnovers, fouls, estimated possessions with scoring vs. empty, largest lead), an **Us vs. opponents** season comparison, and one-tap export to **Season Stats** and **Game Log** tabs in your Google Sheet.
 
 It runs free on Google Apps Script. All data lives in a Google Sheet that you own.
 

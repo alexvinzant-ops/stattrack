@@ -216,6 +216,9 @@ const dataFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hoops-')), 'da
     const ts = await parent.$$eval('.team-stats .ts-line', ls => ls.map(l => Array.from(l.children).map(c => c.textContent)));
     assert.ok(ts.some(r => r[1] === 'Turnovers' && r[2] === '1'), 'team stats card compares turnovers');
     assert.ok(ts.some(r => r[1] === 'Largest Lead'), 'team stats card shows largest lead');
+    const possRow = ts.find(r => r[1] === 'Possessions (est.)'), sc = ts.find(r => r[1] === 'Scoring Possessions'), em = ts.find(r => r[1] === 'Empty Possessions');
+    assert.ok(possRow && sc && em, 'team stats card shows possessions');
+    assert.equal(Number(possRow[0]), parseInt(sc[0], 10) + Number(em[0]), 'scoring + empty = possessions');
     if (shots) await parent.locator('.team-stats').screenshot({ path: path.join(shots, '04d-team-stats.png') });
     // Overtime-only box score: just Dev's rebound.
     await parent.click('[data-act=boxFilter][data-f=ot]');
