@@ -56,7 +56,7 @@ a.btn { text-decoration: none; color: inherit; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.danger { color: var(--bad); }
 .btn.big { width: 100%; min-height: 52px; font-size: 17px; }
-.btn.sm { min-height: 34px; padding: 6px 10px; font-size: 14px; }
+.btn.sm { min-height: 44px; padding: 6px 10px; font-size: 14px; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 
 /* Cards & lists */
@@ -327,7 +327,7 @@ label.check span .muted, label.check.choice span .muted { display: block; font-w
 <body>
 <div id="app"><div class="loading">Loading…</div></div>
 <div id="modal-root"></div>
-<div id="toast-root"></div>
+<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 <div id="print-root"></div>
 
 <script>
@@ -686,7 +686,7 @@ function syncInfo() {
   if (Queue.offline) return { cls: 'offline', text: 'Offline · ' + n + ' waiting' };
   return { cls: 'pending', text: 'Saving ' + n + '…' };
 }
-function syncHtml() { const s = syncInfo(); return '<span class="sync ' + s.cls + '" data-sync>' + esc(s.text) + '</span>'; }
+function syncHtml() { const s = syncInfo(); return '<span class="sync ' + s.cls + '" data-sync role="status" aria-live="polite">' + esc(s.text) + '</span>'; }
 function updateSync() {
   const s = syncInfo();
   document.querySelectorAll('[data-sync]').forEach(el => { el.className = 'sync ' + s.cls; el.textContent = s.text; });
@@ -709,6 +709,7 @@ function render() {
   if (S.offline && v !== 'login' && v !== 'setup' && v !== 'install' && v !== 'loading') html = offlineBanner() + html;
   $('#app').innerHTML = html;
   updateSync();
+  syncWakeLock();
 }
 
 const OFFLINE_NOTE = 'Offline: showing what\'s saved on this device. Stats you enter will upload when you\'re back on Wi-Fi.';
@@ -726,6 +727,29 @@ function toast(msg, undoPlayId) {
     (undoPlayId ? '<button data-act="undo" data-id="' + esc(undoPlayId) + '">UNDO</button>' : '') + '</div>';
   toastTimer = setTimeout(() => { $('#toast-root').innerHTML = ''; }, undoPlayId ? 4000 : 2500);
 }
+
+// Short buzz so a tap registers without looking down. No-op where unsupported (e.g. iPhone Safari).
+function buzz(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) { /* ignore */ } }
+
+// Keep the screen awake while tracking a game; released on any other screen.
+let wakeLock = null, wakeLockBusy = false;
+function syncWakeLock() {
+  const want = S.view === 'game' && S.t && S.t.tab === 'track' && S.t.canTrack &&
+    (!document.visibilityState || document.visibilityState === 'visible');
+  if (!want) {
+    if (wakeLock) { const w = wakeLock; wakeLock = null; w.release().catch(() => {}); }
+    return;
+  }
+  if (wakeLock || wakeLockBusy || !navigator.wakeLock) return;
+  wakeLockBusy = true;
+  navigator.wakeLock.request('screen').then(w => {
+    wakeLockBusy = false;
+    wakeLock = w;
+    w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; });
+    syncWakeLock(); // screen may have changed while the request was in flight
+  }).catch(() => { wakeLockBusy = false; /* denied or unsupported: tracking still works */ });
+}
+document.addEventListener('visibilitychange', syncWakeLock);
 
 function topBar(title, left, right, tabs) {
   return '<div class="top"><div class="bar">' + (left || '') + '<h1>' + esc(title) + '</h1>' + (right || '') + '</div>' + (tabs || '') + '</div>';
@@ -1113,13 +1137,13 @@ function viewTracker() {
   const ok = code => canTrackGroup(TAP_GROUP[code]);
   // Stat pad: big shot buttons left/right, small buttons in the middle, FOUL across the bottom.
   const big = (act, code, cls, side, top, bottom, armedCls) => ok(code)
-    ? '<button class="big ' + cls + ' ' + side + (armedCls ? ' armed' : '') + (act === 'stat' ? ' sbtn' : ' obtn') + '" data-act="' + act + '" data-code="' + code + '"><b>' + top + '</b>' + bottom + '</button>' : '';
+    ? '<button class="big ' + cls + ' ' + side + (armedCls ? ' armed' : '') + (act === 'stat' ? ' sbtn' : ' obtn') + '" data-act="' + act + '" data-code="' + code + '" aria-label="' + esc(TAPS[code].label) + '"><b>' + top + '</b>' + bottom + '</button>' : '';
   const small = (act, code, label, cls, armedCls) => ok(code)
-    ? '<button class="sm ' + (cls || '') + (armedCls ? ' armed' : '') + (act === 'stat' ? ' sbtn' : ' obtn') + '" data-act="' + act + '" data-code="' + code + '">' + label + '</button>' : '';
+    ? '<button class="sm ' + (cls || '') + (armedCls ? ' armed' : '') + (act === 'stat' ? ' sbtn' : ' obtn') + '" data-act="' + act + '" data-code="' + code + '" aria-label="' + esc(TAPS[code].label) + '">' + label + '</button>' : '';
   const padHtml = (act, smalls, foul) => {
     const A = c => act === 'stat' && t.armed === c;
-    const html = big(act, '2M', 'g2m', 'c-left', '+2', 'PT FG', A('2M')) + big(act, '3M', 'g3m', 'c-right', '+3', 'PT FG', A('3M')) +
-      big(act, '2X', 'g2x', 'c-left', '2PT', 'Miss', A('2X')) + big(act, '3X', 'g3x', 'c-right', '3PT', 'Miss', A('3X')) +
+    const html = big(act, '2M', 'g2m', 'c-left', '+2', '✓ PT FG', A('2M')) + big(act, '3M', 'g3m', 'c-right', '+3', '✓ PT FG', A('3M')) +
+      big(act, '2X', 'g2x', 'c-left', '2PT', '✗ Miss', A('2X')) + big(act, '3X', 'g3x', 'c-right', '3PT', '✗ Miss', A('3X')) +
       smalls.map(x => small(act, x[0], x[1], x[2], A(x[0]))).join('') + (foul ? small(act, 'PF', 'FOUL', 'foul', A('PF')) : '');
     return html;
   };
@@ -2081,12 +2105,28 @@ function commit(playerId, events, label, quiet) {
     const p = playerId && findAnyPlayer(playerId);
     const who = !p ? t.game.opponent : isOpp(playerId) ? anyLabel(playerId) : (p.number !== '' ? '#' + p.number : p.name);
     toast(who + ': ' + label, play.id);
+    buzz(15);
   }
   return play;
+}
+// Accidental double-tap guard: the same player + stat within 300ms is held once;
+// tapping again right away records it anyway (two quick rebounds are real).
+let lastTap = null;
+function doubleTapHeld(key) {
+  const now = Date.now();
+  if (lastTap && lastTap.key === key && now - lastTap.time < 300 && !lastTap.override) {
+    lastTap = { key: key, time: now, override: true };
+    buzz([30, 40, 30]);
+    toast('Already recorded — tap again to record another');
+    return true;
+  }
+  lastTap = { key: key, time: now, override: false };
+  return false;
 }
 function recordTap(code, playerId) {
   const tap = TAPS[code];
   if (!tap) return;
+  if (doubleTapHeld(S.t.game.id + '|' + playerId + '|' + code)) return;
   commit(playerId, tap.ev.map(([stat, d]) => mkEv(playerId, stat, d)), tap.label);
   S.t.sel = null; S.t.armed = null;
   render();
@@ -2097,6 +2137,7 @@ function recordOppTap(code) {
   const t = S.t, tap = TAPS[code];
   if (!tap || !canTrackGroup('opp') || !canTrackGroup(TAP_GROUP[code])) return;
   const pid = t.oppSel || 'opp:team';
+  if (doubleTapHeld(t.game.id + '|' + pid + '|' + code)) return;
   commit(pid, tap.ev.map(([stat, d]) => mkEv(pid, stat, d)), tap.label);
   t.oppSel = 'opp:team';
   render();
@@ -2382,6 +2423,29 @@ function buildReport() {
 // Mark a game final. Plays are uploaded first. With no connection the status change waits in the same
 // queue and is sent after the game's last play. Returns 'sent' or 'queued'; throws 'unsaved' if plays are
 // stuck for some reason other than the connection.
+// Pre-submit checklist, folded into the end-game confirm so it never blocks on its own:
+// unsynced plays, score vs. the official book, and foul sanity.
+function endGameChecklist(gameId, box, opponent) {
+  const lines = [];
+  const pending = Queue.count(gameId);
+  lines.push(pending ? '⚠ ' + pending + ' play' + (pending === 1 ? '' : 's') + ' still waiting to save — they upload when you are back on Wi-Fi.'
+                     : '✓ All plays saved.');
+  lines.push('Final score: ' + shortTeam() + ' ' + teamPts(box) + ' – ' + opponent + ' ' + oppPts(box) + '. Does that match the official book?');
+  const foulOut = rules().foulOut;
+  const fouls = [];
+  Object.keys(box || {}).forEach(id => {
+    const f = n0((box[id] || {}).PF);
+    if (f > foulOut) fouls.push(anyLabelSafe(id) + ' has ' + f + ' fouls (more than the ' + foulOut + ' to foul out)');
+    else if (f === foulOut) fouls.push(anyLabelSafe(id) + ' fouled out (' + f + ')');
+  });
+  lines.push(fouls.length ? 'Fouls check: ' + fouls.join('; ') + '.' : '✓ No one fouled out.');
+  return lines.join('\n');
+}
+function anyLabelSafe(id) {
+  if (!S.t) return id === TEAM ? 'Team' : 'Player';
+  if (id === TEAM) return 'Team';
+  try { return anyLabel(id); } catch (e) { return 'Player'; }
+}
 async function finishGame(gameId, clearLocal) {
   const clear = () => { if (clearLocal) { store.del('gcs_box_' + localKey(gameId)); store.del('gcs_plays_' + localKey(gameId)); store.del('gcs_period_' + localKey(gameId)); } };
   let drained = false;
@@ -2530,6 +2594,7 @@ const ACTS = {
     p.undone = true;
     saveGameLocal();
     $('#toast-root').innerHTML = '';
+    buzz([30, 40, 30]);
     toast('Undone: ' + p.label);
     render();
     if (modalState && modalState.plays) playsModal();
@@ -2588,7 +2653,7 @@ const ACTS = {
     const g = S.data.games.find(x => x.id === el.dataset.id);
     if (!g) return;
     const box = S.data.boxes[g.id] || {};
-    if (!confirm('End the game ' + gameTitle(g) + ' on ' + fmtDate(g.date) + '?\n\nFinal score: ' + shortTeam() + ' ' + teamPts(box) + ' – ' + g.opponent + ' ' + oppPts(box) + '\n\nYou can still fix numbers afterwards.')) return;
+    if (!confirm('End the game ' + gameTitle(g) + ' on ' + fmtDate(g.date) + '?\n\n' + endGameChecklist(g.id, box, g.opponent) + '\n\nYou can still fix numbers afterwards.')) return;
     el.disabled = true;
     try {
       const how = await finishGame(g.id, false);
@@ -2625,11 +2690,12 @@ const ACTS = {
     const t = S.t, manager = can('manage');
     const label = el.textContent;
     const score = shortTeam() + ' ' + teamPts(t.box) + ', ' + t.game.opponent + ' ' + oppPts(t.box);
-    const scoreLine = 'Final score: ' + shortTeam() + ' ' + teamPts(t.box) + ' – ' + t.game.opponent + ' ' + oppPts(t.box);
     const when = gameTitle(t.game) + ' on ' + fmtDate(t.game.date);
-    if (!confirm(manager
-      ? 'End the game ' + when + '?\n\n' + scoreLine + '\n\nYou can still fix numbers afterwards.'
-      : 'Submit final stats for the game ' + when + '?\n\n' + scoreLine + '\n\nYou won\'t be able to change them after this.')) return;
+    if (!confirm((manager
+      ? 'End the game ' + when + '?'
+      : 'Submit final stats for the game ' + when + '?') +
+      '\n\n' + endGameChecklist(t.game.id, t.box, t.game.opponent) +
+      '\n\n' + (manager ? 'You can still fix numbers afterwards.' : 'You won\'t be able to change them after this.'))) return;
     el.disabled = true; el.textContent = 'Saving all plays…';
     try {
       // A parent's local copy goes away once the game is submitted (or queued to be).
