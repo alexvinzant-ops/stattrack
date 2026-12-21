@@ -194,6 +194,15 @@ Want a shorter link? Make a free one at [tinyurl.com](https://tinyurl.com) with 
 - **Games tab:** upcoming and in-progress games. **Box score** lets you correct anything, even after a game is final. **Edit** changes the date, opponent, or assigned parent.
 - **Update stats in Google Sheet** writes **Season Stats** and **Game Log** tabs in your spreadsheet for sorting, charts, or printing.
 
+### Quarter cards for film (read-only export)
+`scripts/quarter-export.js` turns the official stats into per-quarter head-to-head **PTS / REB / AST / TO** for both teams, for film-kit quarter cards. It only reads a file: it never connects to Google, never writes to the Sheet, and never touches the Apps Script project.
+
+1. In the spreadsheet, open the **Events** tab → File → Download → Comma-separated values (.csv).
+2. Find the game's ID in the **Games** tab.
+3. Run `node scripts/quarter-export.js Events.csv <gameId>` for JSON, or add `--csv` for rows of `period,label,team,PTS,REB,AST,TO` (Q1–Q4, OT, then FINAL).
+
+It counts the same way the app does (official stats only, undos cancel out, opponent = `opp:` players plus team `OPP` points). Nothing is estimated: plays saved without a quarter show up under `unassigned` and `complete` is `false`, so the quarters won't add up to the final until those plays are fixed. `oppTracked` says which opponent stats the scorer actually kept, so a card can show "not tracked" instead of a fake 0.
+
 ---
 
 ## How privacy works
