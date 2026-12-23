@@ -50,14 +50,14 @@ function parseCsv(text) {
 }
 
 /** Parse an Events-tab CSV into row arrays in COLS order (columns located by header name). */
-function parseEventsCsv(text) {
+function parseEventsCsv(text, { requirePeriod = true } = {}) {
   const rows = parseCsv(text);
   if (!rows.length) return [];
   const head = rows[0].map(h => h.trim());
   const idx = COLS.map(c => head.indexOf(c));
   const missing = COLS.filter((c, i) => idx[i] < 0 && c !== 'Period');
   if (missing.length) throw new Error('Events CSV is missing column(s): ' + missing.join(', '));
-  if (idx[8] < 0) throw new Error('Events CSV has no "Period" column: quarters were not tracked, so no quarter split is possible.');
+  if (requirePeriod && idx[8] < 0) throw new Error('Events CSV has no "Period" column: quarters were not tracked, so no quarter split is possible.');
   return rows.slice(1).map(r => idx.map(i => (i < 0 ? '' : r[i] == null ? '' : r[i])));
 }
 
