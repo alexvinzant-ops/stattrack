@@ -39,7 +39,9 @@ function buildIndex(cfg) {
   const src = fs.readFileSync(path.join(ROOT, 'apps-script', 'Index.html'), 'utf8');
   if (src.split('</head>').length !== 2) throw new Error('Index.html must contain exactly one </head>');
   const tags = HEAD_TAGS + (cfg.teamLink ? '\n<meta name="team-link" content="' + cfg.teamLink + '">' : '');
-  return src.replace('</head>', tags + '\n</head>');
+  // Older Windows worktrees may still have CRLF files after the LF policy lands.
+  const head = tags + '\n</head>';
+  return src.replace('</head>', src.includes('\r\n') ? head.replace(/\n/g, '\r\n') : head);
 }
 
 // --- A tiny PNG encoder (node core only) and a basketball drawn with it -------------------------

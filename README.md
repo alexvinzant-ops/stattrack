@@ -203,6 +203,20 @@ Want a shorter link? Make a free one at [tinyurl.com](https://tinyurl.com) with 
 
 It counts the same way the app does (official stats only, undos cancel out, opponent = `opp:` players plus team `OPP` points). Nothing is estimated: plays saved without a quarter show up under `unassigned` and `complete` is `false`, so the quarters won't add up to the final until those plays are fixed. `oppTracked` says which opponent stats the scorer actually kept, so a card can show "not tracked" instead of a fake 0.
 
+### Player IDs and event feed for film (read-only export)
+
+Download the **Players** tab as CSV for the ID map and the **Events** tab as CSV for a game's feed. Both commands print JSON to stdout and read only the local CSV inputs.
+
+```bash
+node scripts/player-export.js Players.csv
+node scripts/player-export.js Players.csv Events.csv <gameId>
+```
+
+- `players` is keyed by the exact Players tab ID. Each record has `id`, `name`, and `jersey` (the source `Number` text, including any leading zeros). Inactive players are included for historical games. Blank names and missing jerseys are `null`.
+- With Events input, the result also has `gameId` and `feed`, an array in CSV row order for that game's official Events rows. Each record has `eventId`, `playerId`, `name`, `jersey`, `stat`, signed `delta`, `time`, and `period`. Corrections, shot attempts, and markers keep their own IDs. Private books and scorer names are excluded.
+- Use `-` in place of Players.csv for a feed with no roster. Unmatched names and jerseys are `null` unless a jersey is encoded in an `opp:<number>` ID. Missing or unusable periods and deltas are `null`. `time` is the source entry time, which can differ from the moment on film.
+- For FK-051, join `eventId` to `stattrack_event_id` and use the exact roster ID for identity. For FK-050, use `quarter-export.js` for totals and honor `complete` and `oppTracked` when rendering cards. Keep film confirmation separate from logged events.
+
 ---
 
 ## How privacy works
